@@ -55,6 +55,7 @@ if (!PRESET) {
 const BASE = process.env.AI_BASE_URL || PRESET.base;
 const MODEL = process.env.AI_MODEL || PRESET.model;
 const KEY = process.env.AI_API_KEY;
+const GH_TOKEN = process.env.GH_TOKEN; // REVIEW_TOKEN / GITHUB_TOKEN — 用于拉取关联 Issue
 if (!BASE || !MODEL) {
   console.error(`AI_PROVIDER "${PROVIDER}" requires AI_BASE_URL and AI_MODEL (repo Variables)`);
   process.exit(1);
@@ -62,6 +63,41 @@ if (!BASE || !MODEL) {
 if (!KEY) {
   console.error("AI_API_KEY secret is not set");
   process.exit(1);
+}
+
+// 与 pr-gate.cjs 的 linkedIssues 相同的关闭关键字判定——保证 gate 与 review 看到同一组关联 issue
+async function fetchLinkedIssues() {
+  const bodyText = process.env.PR_BODY ?? "";
+  const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):\s*#(\d+)|\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)/gi;
+  const ids = [];
+  let m;
+  while ((m = re.exec(bodyText)) !== null) ids.push(Number(m[1] ?? m[2]));
+  const unique = [...new Set(ids)].slice(0, 3);
+  if (unique.length === 0) {
+    return "PR body 未通过 Fixes/Closes/Resolves 关键字链接任何 issue。注意：外部贡献者的非文档 PR 必须链接带 bug 或 accepted 标签的 issue，否则会被 pr-intake 自动关闭。";
+  }
+  const out = [];
+  for (const id of unique) {
+    try {
+      const res = await fetch(`https://api.github.com/repos/${REPO}/issues/${id}`, {
+        headers: {
+          Authorization: `Bearer ${GH_TOKEN}`,
+          Accept: "application/vnd.github+json",
+          "User-Agent": "project-template-ai-review",
+        },
+      });
+      if (!res.ok) {
+        out.push(`#${id}: 拉取失败 (HTTP ${res.status})`);
+        continue;
+      }
+      const d = await res.json();
+      const labels = (d.labels ?? []).map((l) => l.name).join(", ") || "无";
+      out.push(`#${id} [state: ${d.state}] 标签: ${labels} — ${String(d.title ?? "").slice(0, 80)}`);
+    } catch (e) {
+      out.push(`#${id}: 拉取异常 (${e.message})`);
+    }
+  }
+  return out.join("\n");
 }
 
 function readRules() {
@@ -75,7 +111,7 @@ function readRules() {
   return parts.join("\n\n");
 }
 
-function buildPrompt(diff) {
+function buildPrompt(diff, linkedIssues) {
   const system = `你是 project_template 仓库的 AI 首审 reviewer。你的 verdict 是咨询性的：不直接决定合并，只帮助维护者把注意力集中在少数值得人审的 PR 上。
 
 审查四合一：correctness（diff 是否正确）+ 仓库规范遵从（对照下方仓库规则）+ PR 质量（证据契约是否履行）+ 证据充分性。
@@ -94,7 +130,9 @@ function buildPrompt(diff) {
    **Verdict: BLOCKED**
    **Verdict: HUMAN_REVIEW_REQUIRED**
 
-verdict 判定：PASS=证据契约履行且未发现问题；NEEDS_EVIDENCE=代码可接受但证据不足；BLOCKED=存在阻断性问题（正确性/回归/违反仓库规则）；HUMAN_REVIEW_REQUIRED=超出你的判断权（含策略文件语义变更、产品决策问题）。`;
+verdict 判定：PASS=证据契约履行且未发现问题；NEEDS_EVIDENCE=代码可接受但证据不足；BLOCKED=存在阻断性问题（正确性/回归/违反仓库规则）；HUMAN_REVIEW_REQUIRED=超出你的判断权（含策略文件语义变更、产品决策问题）。
+
+关联 Issue 的标签与状态已由系统自动核验并附在下文——**将其作为已确认事实直接引用**，无需再输出"无法确认 / 请维护者确认状态"类检查项；只有当标签与改动性质明显矛盾时才升级为 finding。`;
 
   const user = `## 仓库规则（AGENTS.md）
 
@@ -109,6 +147,10 @@ HEAD: ${HEAD}
 ## PR 描述
 
 ${(process.env.PR_BODY ?? "(空)").slice(0, 8_000)}
+
+## 关联 Issue 状态（系统自动核验，可作为事实引用）
+
+${linkedIssues}
 
 ## Diff（相对 base）
 
@@ -164,7 +206,16 @@ async function main() {
     diff = diff.slice(0, MAX_DIFF_CHARS) + `\n\n…（diff 超长已截断，原始长度 ${diff.length} 字符）`;
   }
 
-  const { system, user } = buildPrompt(diff);
+  // 拉取关联 Issue 失败时降级继续审查（AI 会退回"无法确认"的保守表述）
+  let linkedIssues;
+  try {
+    linkedIssues = await fetchLinkedIssues();
+  } catch (e) {
+    linkedIssues = `关联 Issue 拉取失败: ${e.message}`;
+    console.error(linkedIssues);
+  }
+
+  const { system, user } = buildPrompt(diff, linkedIssues);
   const text = (await callLLM(system, user)).trim();
   if (!text) {
     console.error("LLM returned empty content");

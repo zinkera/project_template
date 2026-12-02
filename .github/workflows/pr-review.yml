@@ -94,6 +94,7 @@ jobs:
           AI_PROVIDER: ${{ vars.AI_PROVIDER }}
           AI_MODEL: ${{ vars.AI_MODEL }}
           AI_BASE_URL: ${{ vars.AI_BASE_URL }}
+          GH_TOKEN: ${{ env.REVIEW_TOKEN }}
         run: node .github/scripts/pr-review.cjs; echo "exit=$?" >> "$GITHUB_OUTPUT"
 
       - name: Handle automation failure

@@ -35,6 +35,7 @@
 2. 对应 issue 被标记 `accepted` 的瞬间，**链接它的 PR 会自动重新打开**——你不需要任何人手动放行
 3. 被标记 `in-house` 的 issue（维护者团队在做）→ 链接它的外部 PR 仍会被关闭
 4. `.github/trusted-contributors` 名单中的账号**免 gate**（维护者信任名单，仅邀加入）
+5. workflow 的触发事件受仓库设置的 Actions event policy 白名单管控——新增或修改任何 `on:` 触发器前，先看 `.github/DOCUMENTATION.md` 的事件不变量并同步更新白名单，否则 run 会以 `startup_failure` 静默失败
 
 ## 三、对 AI 生成内容的要求
 

@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit && oxlint src scripts",
-    "check:changed": "bun scripts/check-changed.ts"
+    "check:changed": "bun scripts/check-changed.ts",
+    "verify:clean": "bun scripts/verify-clean-install.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

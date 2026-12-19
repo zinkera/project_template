@@ -1,15 +1,21 @@
 import { useMemo, useRef, useState } from "react";
+import { Star } from "lucide-react";
 import { Input } from "@workspace/ui/components/input";
 import { useAppRegistry } from "../stores/registry";
+import { useFavoritesStore } from "../stores/favorites";
 
 /**
  * Search-first launcher: keyword filter over the app registry, arrow-key
- * navigation, Enter to open. Query and highlight are transient UI state;
- * the app list itself always derives from the registry store.
+ * navigation, Enter to open. Below the entry sits the favorites row —
+ * one chip per favorited app, clicking it opens the app directly. Query,
+ * highlight, and chips are transient/derived views; the app list always
+ * derives from the registry store and favorites from their own store.
  */
 export function SearchLauncher() {
   const apps = useAppRegistry((s) => s.apps);
   const openApp = useAppRegistry((s) => s.openApp);
+  const favorites = useFavoritesStore((s) => s.favorites);
+  const toggleFavorite = useFavoritesStore((s) => s.toggle);
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -23,6 +29,15 @@ export function SearchLauncher() {
         app.keywords.some((keyword) => keyword.toLowerCase().includes(q)),
     );
   }, [apps, query]);
+
+  // Unknown ids stay in storage but render nothing until they disappear.
+  const favoriteApps = useMemo(
+    () =>
+      favorites
+        .map((id) => apps.find((app) => app.id === id))
+        .filter((app) => app !== undefined),
+    [favorites, apps],
+  );
 
   const active = matches.length === 0 ? -1 : Math.min(highlight, matches.length - 1);
 
@@ -43,7 +58,7 @@ export function SearchLauncher() {
   }
 
   return (
-    <section className="flex w-full max-w-xl flex-col items-center gap-8">
+    <section className="flex w-full max-w-xl flex-col items-center gap-6">
       <h1 className="text-sm font-medium tracking-widest text-muted-foreground uppercase">
         应用市场
       </h1>
@@ -65,6 +80,27 @@ export function SearchLauncher() {
         onKeyDown={handleKeyDown}
         className="h-12 rounded-xl text-base"
       />
+
+      {favoriteApps.length > 0 && (
+        <div
+          role="navigation"
+          aria-label="收藏的应用"
+          className="flex flex-wrap justify-center gap-2"
+        >
+          {favoriteApps.map((app) => (
+            <button
+              key={app.id}
+              type="button"
+              onClick={() => openApp(app.id)}
+              className="flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1 text-xs text-foreground transition-colors hover:border-ring hover:bg-muted"
+            >
+              <Star className="size-3 fill-primary text-primary" aria-hidden="true" />
+              {app.title}
+            </button>
+          ))}
+        </div>
+      )}
+
       {matches.length > 0 ? (
         <ul
           id="app-list"
@@ -72,31 +108,51 @@ export function SearchLauncher() {
           aria-label="应用列表"
           className="flex w-full flex-col gap-1"
         >
-          {matches.map((app, index) => (
-            <li key={app.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={index === active}
-                id={`app-option-${app.id}`}
-                onClick={() => openApp(app.id)}
-                onMouseEnter={() => setHighlight(index)}
-                className={`w-full rounded-xl border px-4 py-3 text-left transition-colors ${
+          {matches.map((app, index) => {
+            const isFavorite = favorites.includes(app.id);
+            return (
+              <li
+                key={app.id}
+                className={`flex w-full items-center gap-1 rounded-xl border px-1 transition-colors ${
                   index === active
                     ? "border-border bg-muted"
                     : "border-transparent hover:bg-muted/60"
                 }`}
               >
-                <span className="block text-sm font-medium">{app.title}</span>
-                <span className="block text-xs text-muted-foreground">{app.description}</span>
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={index === active}
+                  id={`app-option-${app.id}`}
+                  onClick={() => openApp(app.id)}
+                  onMouseEnter={() => setHighlight(index)}
+                  className="min-w-0 flex-1 rounded-lg px-3 py-3 text-left"
+                >
+                  <span className="block text-sm font-medium">{app.title}</span>
+                  <span className="block text-xs text-muted-foreground">{app.description}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={isFavorite}
+                  aria-label={`${isFavorite ? "取消收藏" : "收藏"}「${app.title}」`}
+                  onClick={() => toggleFavorite(app.id)}
+                  className="flex shrink-0 items-center justify-center rounded-lg p-2 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  <Star
+                    className={`size-4 ${isFavorite ? "fill-primary text-primary" : ""}`}
+                    aria-hidden="true"
+                  />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground" role="status">
-          没有匹配「{query.trim()}」的应用
-        </p>
+        query.trim() !== "" && (
+          <p className="text-sm text-muted-foreground" role="status">
+            没有匹配「{query.trim()}」的应用
+          </p>
+        )
       )}
     </section>
   );

@@ -47,6 +47,10 @@ Registry entries stay serializable metadata (a zod schema cannot validate a Reac
 
 localStorage is the first real I/O boundary in the repo: the payload comes back from outside the app and may be stale, hand-edited, or corrupt. `merge` safeParses it and starts empty with a directed console error on failure — the corrupt state is unusable anyway, and rendering it would trade a clear error for unpredictable behavior. Checked: `stores/todos.ts` `merge`; toggle a byte in the `todo-store-v1` localStorage key and reload — the list starts empty with the error in the console.
 
+### Why the favorites store keeps raw ids and the launcher filters them for display
+
+Favorites persist as bare app ids; the chips render only ids that still exist in the registry (`favorites × apps` join in `SearchLauncher.tsx`). A removed app's id stays in storage but renders nothing — no render-time store mutation, and a re-added app resurfaces its old favorite for free. Checked: read `stores/favorites.ts` (id array only) and the `favoriteApps` memo.
+
 ### Why search query and highlight stay in component state while the list derives from the store
 
 Query and highlight are transient UI state — nothing else reads them, and keeping them in the store would make every keystroke a store write. The visible list, by contrast, is derived in `SearchLauncher.tsx` from the store's `apps`, so filter results can never drift from the registry. Checked: no store field holds query/highlight; the filter is a `useMemo` over `apps`.

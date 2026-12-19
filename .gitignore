@@ -5,6 +5,9 @@ node_modules
 dist
 dist-ssr
 
+# Launcher server data (sqlite)
+apps/server/data
+
 # Logs
 logs
 *.log

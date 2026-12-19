@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { z } from "zod";
 
+import { createServerStorage } from "./serverPersist.ts";
+
 const favoritesStateSchema = z.object({
   favorites: z.array(z.string().min(1)),
 });
@@ -13,9 +15,10 @@ interface FavoritesState {
 }
 
 /**
- * Favorite app ids with localStorage persistence. Same I/O discipline as
- * the todo store: the rehydrated payload is untrusted, so `merge`
- * safeParses it and starts empty with a directed console error on failure.
+ * Favorite app ids persisted on the launcher server (sqlite via
+ * apps/server). Same I/O discipline as the todo store: the rehydrated
+ * payload is untrusted, so `merge` safeParses it and starts empty with a
+ * directed console error on failure.
  */
 export const useFavoritesStore = create<FavoritesState>()(
   persist(
@@ -32,7 +35,7 @@ export const useFavoritesStore = create<FavoritesState>()(
     }),
     {
       name: "favorites-store-v1",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(createServerStorage),
       merge: (persisted, current) => {
         const result = favoritesStateSchema.safeParse(persisted);
         if (!result.success) {

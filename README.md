@@ -14,6 +14,7 @@
 | 组件库 | [shadcn/ui](https://ui.shadcn.com)（base-nova 风格，组件源码进 `packages/ui`） | latest |
 | 状态管理 | [zustand](https://zustand.docs.pmnd.rs) | 5.x |
 | 数据校验 | [zod](https://zod.dev) | 4.x |
+| 数据持久化 | Node 内置 [node:sqlite](https://nodejs.org/api/sqlite.html)（`apps/server`，零第三方运行时依赖） | Node ≥ 22.13 |
 
 ## 快速开始
 
@@ -21,7 +22,7 @@
 # 安装依赖
 pnpm install
 
-# 启动开发服务器（默认 http://localhost:5173）
+# 启动开发服务器（web :5173 + 持久化服务 :3001 同时启动）
 pnpm run dev
 
 # 类型检查 + 生产构建（输出到 apps/web/dist/）
@@ -39,17 +40,21 @@ pnpm run check
 ```
 .
 ├── apps/
-│   └── web/               # 启动器应用
-│       ├── index.html     # Vite 入口 HTML
-│       ├── vite.config.ts # Vite 配置（react + tailwindcss 插件）
-│       ├── components.json# shadcn CLI 配置（组件装到 packages/ui）
-│       ├── tsconfig.json  # TypeScript 配置（strict）
+│   ├── web/                # 启动器应用
+│   │   ├── index.html     # Vite 入口 HTML
+│   │   ├── vite.config.ts # Vite 配置（react + tailwindcss 插件，/api 代理到 :3001）
+│   │   ├── components.json# shadcn CLI 配置（组件装到 packages/ui）
+│   │   ├── tsconfig.json  # TypeScript 配置（strict）
+│   │   └── src/
+│   │       ├── main.tsx   # React 入口（StrictMode）
+│   │       ├── App.tsx    # 根组件（Tailwind 样式示例）
+│   │       ├── store.ts   # zustand store + zod schema 校验示例
+│   │       ├── index.css  # 引入 @workspace/ui/globals.css
+│   │       └── vite-env.d.ts
+│   └── server/             # 持久化服务（node:http + node:sqlite，无构建步骤）
 │       └── src/
-│           ├── main.tsx   # React 入口（StrictMode）
-│           ├── App.tsx    # 根组件（Tailwind 样式示例）
-│           ├── store.ts   # zustand store + zod schema 校验示例
-│           ├── index.css  # 引入 @workspace/ui/globals.css
-│           └── vite-env.d.ts
+│           ├── main.ts    # HTTP 服务入口（/api/persist 路由）
+│           └── persist.ts # key→schema 注册表 + sqlite 读写
 ├── packages/
 │   └── ui/                # @workspace/ui：shadcn/ui 组件源码
 │       ├── components.json

@@ -20,6 +20,7 @@ If these sources materially conflict, stop and resolve the conflict instead of s
 ## Project Boundaries
 
 - `apps/web/`: the launcher app — entry, root component, stores. See `apps/web/src/DOCUMENTATION.md`.
+- `apps/server/`: the persistence server — HTTP persist API storing launcher state in sqlite (zero third-party runtime deps beyond zod). See `apps/server/src/DOCUMENTATION.md`.
 - `packages/ui/`: shared shadcn/ui components (`@workspace/ui`) — vendored component source and the theme entry. See `packages/ui/DOCUMENTATION.md`.
 - `.github/`: governance and automation — contribution gate, review pipeline, templates, CODEOWNERS. Workflow and policy changes are **human-review only** (see CONTRIBUTING.md).
 - `.agents/skills/`: canonical agent skills. The single source of truth; tool entrypoints elsewhere only point here.
@@ -27,7 +28,7 @@ If these sources materially conflict, stop and resolve the conflict instead of s
 - `docs/`: decision records and process documents (`product-stances.md`).
 - Root configs: `package.json` scripts are the command source of truth; `pnpm-workspace.yaml` defines the workspace (`apps/*`, `packages/*`); each package's `tsconfig.json` extends `tsconfig.base.json`; the app's build contract is `apps/web/vite.config.ts`.
 
-The workspace split is decided (`apps/web` + `packages/ui`, #23). Any proposal to add another runtime, another app workspace, or a further package split is a feature decision, not a refactor.
+The workspace split is decided: `apps/web` + `packages/ui` (#23), joined by `apps/server` for persistence (#34). Any proposal to add another runtime, another app workspace, or a further package split is a feature decision, not a refactor.
 
 ## Always-On Constraints
 

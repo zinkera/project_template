@@ -6,9 +6,10 @@
 
 Neighbor routing:
 
-- Build, plugins, and Tailwind integration live in `apps/web/vite.config.ts`.
+- Build, plugins, and API proxying live in `apps/web/vite.config.ts`.
 - HTML shell and mount target live in `apps/web/index.html`.
 - shadcn/ui components and the theme entry live in `packages/ui` (see `packages/ui/DOCUMENTATION.md`).
+- Launcher state persists on `apps/server` (`/api/persist` over sqlite); the web app reaches it same-origin through the vite proxy.
 - Contribution rules and the evidence contract live in `../../CONTRIBUTING.md`.
 - Store/schema conventions are defined in `.agents/skills/change-discipline/SKILL.md` and `../../AGENTS.md` → Correctness Invariants.
 
@@ -19,6 +20,7 @@ Neighbor routing:
 - All shared state flows through zustand stores in `apps/web/src/`; components never duplicate store state into local mirrors (`useState` copies of store fields are a bug).
 - Store state fields are validated by a zod schema exported from the same module that defines the store; the schema is the single source of truth for the state's shape.
 - Persisted store state is untrusted: any store using `persist` must `safeParse` the rehydrated payload in `merge` against its schema and start empty with a directed console error on failure. How to check: read the `merge` in `stores/todos.ts`.
+- Persisted store state lives on the launcher server through `stores/serverPersist.ts` (`/api/persist/<key>`); localStorage is read only by the one-time migration there and never written by store code. How to check: `grep -r localStorage src/` hits only `serverPersist.ts`.
 - `activeAppId` in the registry store is always `null` or the id of an app in `apps` — `openApp` rejects unknown ids. How to check: read the guard in `stores/registry.ts`.
 - The global shortcut layer owns exactly two keys: `/` focuses search (from an app, it goes home first — the launcher's `autoFocus` takes over) and `Escape` returns home from an app or resets the search (clear query + refocus) on home. App components own everything else and must call `stopPropagation()` on events they consume (the Todo draft's Escape clears the draft and stays in the app). The layer ignores default-prevented events, modifier combos, and `/` typed in editable targets. How to check: read `hooks/useGlobalShortcuts.ts`; `/` inside any input types a slash.
 - The global layer reaches the search input through a callback registry (`registerSearchFns`), not through the store — query and focus stay transient component state per the decision below. How to check: `SearchLauncher.tsx` registers on mount; the store holds no query or focus fields.
@@ -47,7 +49,15 @@ Registry entries stay serializable metadata (a zod schema cannot validate a Reac
 
 ### Why the todo store validates its persisted payload on rehydration
 
-localStorage is the first real I/O boundary in the repo: the payload comes back from outside the app and may be stale, hand-edited, or corrupt. `merge` safeParses it and starts empty with a directed console error on failure — the corrupt state is unusable anyway, and rendering it would trade a clear error for unpredictable behavior. Checked: `stores/todos.ts` `merge`; toggle a byte in the `todo-store-v1` localStorage key and reload — the list starts empty with the error in the console.
+The server's sqlite file is a real I/O boundary in both directions: the payload comes back from outside the app and may be stale, hand-edited, or corrupt. `merge` safeParses it and starts empty with a directed console error on failure — the corrupt state is unusable anyway, and rendering it would trade a clear error for unpredictable behavior. Checked: `stores/todos.ts` `merge`; corrupt the `value` of the `todo-store-v1` row in `apps/server/data/launcher.db` and reload — the list starts empty with the error in the console.
+
+### Why server persistence replaced localStorage (#34)
+
+Launcher state must survive browser resets and follow the user across browsers on one machine, which localStorage cannot do; the launcher server stores the same persist envelopes in sqlite instead (issue #34). localStorage is read exactly once — the one-time migration in `serverPersist.ts` pushes a legacy `*-store-v1` payload to the server on first boot and removes the key — and never written again. The rejected alternative, keeping localStorage as an offline fallback, would add dual-write/merge machinery for a single-user local launcher and leave two copies of the truth. Checked: seed a `todo-store-v1` localStorage entry, boot with an empty database, reload — the list reappears from the server and the localStorage key is gone.
+
+### Why the persist adapter starts empty on transport failure
+
+A read failure must not masquerade as an authoritative empty success (root invariant), and zustand swallows a rejected `getItem` silently — so `serverPersist.ts` catches transport errors itself and emits a directed console error before returning null, matching the corrupt-payload discipline of `merge`. Failed writes are logged per mutation and dropped: with the server down, in-memory state stays correct for the session and the loss is loud, not silent. Checked: stop the server, reload the app, read the console; add a todo and watch the write error appear.
 
 ### Why the favorites store keeps raw ids and the launcher filters them for display
 

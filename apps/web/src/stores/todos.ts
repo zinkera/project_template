@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { z } from "zod";
 
+import { createServerStorage } from "./serverPersist.ts";
+
 export const todoSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
@@ -20,11 +22,11 @@ interface TodoState {
 }
 
 /**
- * Todo store with localStorage persistence. localStorage is a real I/O
- * boundary: the persisted payload is untrusted on rehydration, so `merge`
- * safeParses it against the schema. A failed parse starts the session
- * empty with a directed console error — the corrupt payload is unusable
- * either way, and a silent fallback would hide the data loss.
+ * Todo store persisted on the launcher server (sqlite via apps/server).
+ * The persisted payload is untrusted on rehydration regardless of where it
+ * lives, so `merge` safeParses it against the schema. A failed parse starts
+ * the session empty with a directed console error — the corrupt payload is
+ * unusable either way, and a silent fallback would hide the data loss.
  */
 export const useTodoStore = create<TodoState>()(
   persist(
@@ -50,7 +52,7 @@ export const useTodoStore = create<TodoState>()(
     }),
     {
       name: "todo-store-v1",
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(createServerStorage),
       merge: (persisted, current) => {
         const result = todoStateSchema.safeParse(persisted);
         if (!result.success) {

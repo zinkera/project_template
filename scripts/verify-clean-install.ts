@@ -25,7 +25,12 @@ function run(label: string, command: string) {
   }
 }
 
-for (const dir of ["node_modules", "apps/web/node_modules", "packages/ui/node_modules"]) {
+for (const dir of [
+  "node_modules",
+  "apps/web/node_modules",
+  "apps/server/node_modules",
+  "packages/ui/node_modules",
+]) {
   rmSync(dir, { recursive: true, force: true });
 }
 console.log("node_modules REMOVED");

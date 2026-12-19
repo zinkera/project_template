@@ -66,6 +66,8 @@ Deliver the sweep as one report (issue → verdict → one-line reason) and stop
 
 Execute approved closes/comments with retries and 1-2s spacing; log results; re-verify the open count. Closes use `--reason "completed"` for fixed and `--reason "not planned"` for declines/duplicates/stale.
 
+After any batch that creates issues or sets labels, verify the write landed: `gh issue view <N> --json labels`. An actor without triage permission on the repo gets labels silently dropped (the issue and comments still succeed), and an unaccepted accepted-issue silently blocks the contribution gate downstream — the failure surfaces only when a PR is wrongly closed.
+
 ## Phase 3 — Assessment fan-out
 
 For the surviving pool, fan out subagents (~15 issues each) that read the issue, its comments, and the relevant code, run both gates, and return per-issue verdict blocks.

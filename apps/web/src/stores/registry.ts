@@ -23,7 +23,7 @@ const seed = [
   {
     id: "todo",
     title: "Todo 待办",
-    description: "任务待办小应用，正在开发中。",
+    description: "记录并管理你的每日任务。",
     keywords: ["todo", "待办", "任务", "task"],
   },
 ];

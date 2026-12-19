@@ -18,6 +18,7 @@ Neighbor routing:
 - React renders in `StrictMode` — every component must survive double-invocation of render and effects.
 - All shared state flows through zustand stores in `apps/web/src/`; components never duplicate store state into local mirrors (`useState` copies of store fields are a bug).
 - Store state fields are validated by a zod schema exported from the same module that defines the store; the schema is the single source of truth for the state's shape.
+- Persisted store state is untrusted: any store using `persist` must `safeParse` the rehydrated payload in `merge` against its schema and start empty with a directed console error on failure. How to check: read the `merge` in `stores/todos.ts`.
 - `activeAppId` in the registry store is always `null` or the id of an app in `apps` — `openApp` rejects unknown ids. How to check: read the guard in `stores/registry.ts`.
 - The launcher's visible app list is derived (query filter over `apps`), never stored; query and highlight are transient component state.
 - `src/index.css` is the only style entry in the app: it imports `@workspace/ui/globals.css` (workspace theme) and `./styles/ambient.css` (app-owned decoration) and nothing else may bypass it. The Tailwind entry, theme tokens, and `@source` scanning live in `packages/ui/src/styles/globals.css`.
@@ -37,6 +38,14 @@ The registry seed is static and self-produced; parsing it once at store creation
 ### Why the registry is a static seed without fabricated apps
 
 The launcher lists only apps that exist in the registry, and the registry lists only apps the product actually has (today: Todo, marked as in development). Fabricated placeholder entries would make search lie about the product. Checked: `seed` in `stores/registry.ts` contains exactly the shipped or in-development apps (#24, #25).
+
+### Why the registry maps ids to views outside the store
+
+Registry entries stay serializable metadata (a zod schema cannot validate a React component), so `AppView.tsx` keeps an `appViews: Record<string, ComponentType>` that resolves the active id to a surface; ids without an entry render the placeholder. Adding an app = one seed entry + one view + one resolver line. Checked: `components/AppView.tsx`; the store holds no component references.
+
+### Why the todo store validates its persisted payload on rehydration
+
+localStorage is the first real I/O boundary in the repo: the payload comes back from outside the app and may be stale, hand-edited, or corrupt. `merge` safeParses it and starts empty with a directed console error on failure — the corrupt state is unusable anyway, and rendering it would trade a clear error for unpredictable behavior. Checked: `stores/todos.ts` `merge`; toggle a byte in the `todo-store-v1` localStorage key and reload — the list starts empty with the error in the console.
 
 ### Why search query and highlight stay in component state while the list derives from the store
 

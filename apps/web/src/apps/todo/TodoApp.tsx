@@ -57,8 +57,13 @@ export function TodoApp() {
           aria-label="新任务标题"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
+            // App-level keys win: Escape clears the draft and stays in the
+            // app (stopPropagation keeps the global layer out of it).
             if (event.key === "Enter") handleAdd();
-            if (event.key === "Escape") setDraft("");
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              setDraft("");
+            }
           }}
         />
         <Button onClick={handleAdd} disabled={!draft.trim()}>

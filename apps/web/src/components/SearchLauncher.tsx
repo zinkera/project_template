@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Star } from "lucide-react";
 import { Input } from "@workspace/ui/components/input";
 import { useAppRegistry } from "../stores/registry";
 import { useFavoritesStore } from "../stores/favorites";
+import { registerSearchFns } from "../hooks/useGlobalShortcuts";
 
 /**
  * Search-first launcher: keyword filter over the app registry, arrow-key
@@ -19,6 +20,21 @@ export function SearchLauncher() {
   const [query, setQuery] = useState("");
   const [highlight, setHighlight] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // The global shortcut layer owns `/` and Escape (see hooks/useGlobalShortcuts.ts).
+  // Escape-on-home resets the search; `/` focuses the input.
+  useEffect(
+    () =>
+      registerSearchFns({
+        focus: () => inputRef.current?.focus(),
+        reset: () => {
+          setQuery("");
+          setHighlight(0);
+          inputRef.current?.focus();
+        },
+      }),
+    [],
+  );
 
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -50,11 +66,8 @@ export function SearchLauncher() {
       setHighlight((active - 1 + matches.length) % matches.length);
     } else if (event.key === "Enter" && active >= 0) {
       openApp(matches[active].id);
-    } else if (event.key === "Escape") {
-      setQuery("");
-      setHighlight(0);
-      inputRef.current?.focus();
     }
+    // Escape is owned by the global shortcut layer (hooks/useGlobalShortcuts.ts).
   }
 
   return (
